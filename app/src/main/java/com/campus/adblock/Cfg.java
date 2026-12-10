@@ -123,8 +123,7 @@ public final class Cfg {
             jumpAllowed = sp.getString("g.jump.allowed", "");
             logEnabled = sp.getBoolean("g.log", logEnabled);
             String requested=sp.getString("q.mode","");
-            automationMode=PreferenceRules.validMode(requested)?requested:PreferenceRules.mode(qiekjScan,qiekjAdvance);
-            automationMode="ads".equals(automationMode) ? "ads" : "preview";
+            automationMode=PreferenceRules.effectiveMode(requested,qiekjScan,qiekjAdvance);
             qiekjSelections=!"ads".equals(automationMode);qiekjScan=qiekjSelections;qiekjAdvance="preview".equals(automationMode);
             priceGuard=false;pauseOnFailure=false;
             sLoaded = true;
@@ -152,7 +151,7 @@ public final class Cfg {
         jumpMode = values.getString("g.jump.mode", "standard");
         jumpAllowed = values.getString("g.jump.allowed", "");
         logEnabled = values.getBoolean("g.log", logEnabled);
-        automationMode = values.getString("runtime.mode", PreferenceRules.mode(qiekjScan, qiekjAdvance));
+        automationMode = PreferenceRules.effectiveMode(values.getString("runtime.mode", PreferenceRules.mode(qiekjScan, qiekjAdvance)));
         qiekjSelections = values.getBoolean("runtime.selections", !"ads".equals(automationMode));
         profileId = values.getString("runtime.profile", "");
         priceGuard = false;

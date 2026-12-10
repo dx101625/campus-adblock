@@ -5,7 +5,7 @@
   <p><strong>少一点广告，少几步操作。</strong></p>
   <p>一个模块 · 两个 App · 本地运行 · 使用方式由你决定</p>
   <p>
-    <a href="#下载"><img src="docs/images/badges/version.svg" alt="版本 1.6.3" /></a>
+    <a href="#下载"><img src="docs/images/badges/version.svg" alt="版本 1.6.6" /></a>
     <a href="#适配范围"><img src="docs/images/badges/android.svg" alt="最低系统声明 Android 7.0 及以上" /></a>
     <a href="LICENSE"><img src="docs/images/badges/license.svg" alt="MIT License" /></a>
   </p>
@@ -23,7 +23,7 @@
   </p>
 </div>
 
-> 当前版本 **v1.6.5 / versionCode 28**，适配胖乖生活 1.146.0。下方界面截图保留 v1.6.1 历史预览。
+> 当前版本 **v1.6.6 / versionCode 29**，适配胖乖生活 1.146.0。下方界面截图保留 v1.6.1 历史预览。
 
 > **旧用户迁移：** v1.6.3 起安装包名为 `io.github.dx101625.campusadblock`，不能覆盖旧包名 `com.campus.adblock`。先阅读[迁移指南](docs/package-migration.md)，导入配置，在框架中关闭旧模块、启用新版并重选作用域，避免重复 Hook。
 
@@ -90,7 +90,7 @@
 
 **稳定版：v1.6.2（旧包名）。** [下载正式 APK](https://github.com/dx101625/campus-adblock/releases/download/v1.6.2/campus-adblock-v1.6.2.apk) · [发布说明、源码与 SHA-256](https://github.com/dx101625/campus-adblock/releases/tag/v1.6.2)。
 
-**最新版 v1.6.5：** [下载 APK、源码和 SHA-256 校验文件](https://github.com/dx101625/campus-adblock/releases/tag/v1.6.5)。旧包名用户请阅读[迁移指南](docs/package-migration.md)。
+**最新版 v1.6.6：** [下载 APK、源码和 SHA-256 校验文件](https://github.com/dx101625/campus-adblock/releases/tag/v1.6.6)。旧包名用户请阅读[迁移指南](docs/package-migration.md)。
 
 发布包沿用项目原签名；同包名后续版本可覆盖升级，跨包名需迁移。GitHub Actions 产物是供开发检查的未签名包。
 
@@ -123,7 +123,7 @@
 
 | 项目 | 已验证或声明范围 |
 | --- | --- |
-| 胖乖生活 | 1.144.0 / versionCode 294，`com.qiekj.user` |
+| 胖乖生活 | 1.144.0（294）、1.145.0（299）、1.146.0（300），`com.qiekj.user` |
 | 智趣校园 | 6.5.29，`com.klcxkj.zqxy` |
 | 设备与框架实测 | PJZ110 · Android 17 / API 37 · LSPosed 2.2.1 / API 102 |
 | 系统声明 | minSdk 24 / Android 7.0，targetSdk 34；不代表各系统版本均已实测 |

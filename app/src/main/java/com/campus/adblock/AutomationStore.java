@@ -60,7 +60,7 @@ public final class AutomationStore {
                 for (String key:new String[]{"coupon","points"}) if (!o.optString(key,"inherit").equals("inherit")) v.putBoolean("q."+key,"yes".equals(o.optString(key)));
             }
         }
-        mode="ads".equals(global) ? "ads" : "preview";
+        mode=PreferenceRules.effectiveMode(global);
         if ("_manual".equals(id)) mode="ads";
         v.putBoolean("q.price.guard",false);v.putBoolean("q.pause",false);
         v.putString("runtime.mode",mode);v.putBoolean("runtime.selections",!"ads".equals(mode));

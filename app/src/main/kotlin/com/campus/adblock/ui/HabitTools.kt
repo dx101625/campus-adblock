@@ -39,7 +39,7 @@ class HabitTools(private val activity: SettingsActivity, private val changed: ()
         PreferenceChoice(title, labels, values.indexOf(value).coerceAtLeast(0), tag) { tick(); select(values[it]) }
     }
     @Composable fun Modes() {
-        val mode = remember(LocalPreferencesRevision.current) { AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0)) }
+        val mode = remember(LocalPreferencesRevision.current) { PreferenceRules.effectiveMode(AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0))) }
         Card(Modifier.fillMaxWidth()) {
             SwitchPreference(checked = mode != "ads", onCheckedChange = {
                 AutomationStore.setMode(activity, if (it) "preview" else "ads"); changed()
@@ -52,8 +52,7 @@ class HabitTools(private val activity: SettingsActivity, private val changed: ()
         val preferences = activity.getSharedPreferences(Cfg.GROUP, 0)
         val selected = devices.firstOrNull { it.id == Cfg.uiString(activity, "q.profile", "") && it.qr == Cfg.uiString(activity, "q.qr", "") }
             ?: if (!preferences.contains("q.profile")) devices.firstOrNull { it.qr == Cfg.uiString(activity, "q.qr", "") } else null
-        val global = AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0))
-        val mode = if (global == "ads") "ads" else "preview"
+        val mode = PreferenceRules.effectiveMode(AutomationStore.mode(preferences))
         val ordinary = mode
         Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             BasicComponent(title = selected?.let { "默认设备 · ${it.name}" } ?: "默认设备", summary = listOfNotNull(selected?.group?.takeIf { it.isNotBlank() }, "普通打开：${LocalData.modeLabel(ordinary)}", selected?.let { "设备入口：${LocalData.modeLabel(mode)}" }).joinToString(" · "), startAction = { ProfileSymbol(selected?.icon ?: "other") })

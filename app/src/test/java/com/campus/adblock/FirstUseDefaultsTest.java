@@ -53,6 +53,7 @@ public class FirstUseDefaultsTest {
         p.values.put("q.price.guard",true); p.values.put("q.pause",true);
         Cfg.load(p);
         assertEquals("preview",Cfg.automationMode);
+        assertEquals(Cfg.automationMode, PreferenceRules.displayMode(AutomationStore.mode(p), "ads", true));
         assertTrue(Cfg.qiekjScan); assertTrue(Cfg.qiekjSelections); assertTrue(Cfg.qiekjAdvance);
         assertFalse(Cfg.priceGuard); assertFalse(Cfg.pauseOnFailure);
     }
@@ -60,6 +61,7 @@ public class FirstUseDefaultsTest {
         MemoryPreferences p = new MemoryPreferences(); p.values.put("q.mode","device");
         Cfg.load(p);
         assertEquals("preview",Cfg.automationMode); assertTrue(Cfg.qiekjAdvance);
+        assertEquals(Cfg.automationMode, PreferenceRules.displayMode(AutomationStore.mode(p), "device", false));
     }
     private static class MemoryPreferences implements SharedPreferences {
         final Map<String,Object> values = new HashMap<>();

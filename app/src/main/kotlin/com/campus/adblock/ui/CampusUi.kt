@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.campus.adblock.Cfg
 import com.campus.adblock.AutomationStore
+import com.campus.adblock.PreferenceRules
 import com.campus.adblock.R
 import com.campus.adblock.SettingsActivity
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -295,7 +296,7 @@ class CampusUi(private val activity: SettingsActivity, saved: Bundle?) : AutoClo
 
     @Composable private fun Features() {
         val revision = LocalPreferencesRevision.current
-        val mode = remember(revision) { AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0)) }
+        val mode = remember(revision) { PreferenceRules.effectiveMode(AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0))) }
         val count = remember(revision) { LocalData.devices(activity).size }
         Description("按类别调整，设置即时保存；重启目标App后生效。")
         Section("按自己的习惯") {
@@ -420,9 +421,9 @@ class CampusUi(private val activity: SettingsActivity, saved: Bundle?) : AutoClo
 
     private fun validQr(value: String): Boolean = LocalData.validQr(value)
 
-    private fun installed(pkg: String, verified: String) = try {
+    private fun installed(pkg: String) = try {
         val actual = activity.packageManager.getPackageInfo(pkg, 0).versionName
-        "已安装 $actual · " + if (actual == verified) "当前版本已验证" else "当前版本尚未验证（已验证 $verified）"
+        "已安装 $actual · " + PreferenceRules.compatibilitySummary(pkg, actual)
     } catch (_: Exception) { s("not_installed") }
 
     private fun s(key: String) = ui.text(key)

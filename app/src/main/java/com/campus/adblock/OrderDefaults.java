@@ -199,11 +199,21 @@ final class OrderDefaults {
         return changed;
     }
 
+    private static String paymentLabel(String key) {
+        return switch (key == null ? "" : key) {
+            case "unionpay" -> "银联支付";
+            case "alipay" -> "支付宝";
+            case "wechat" -> "微信支付";
+            case "douyin" -> "抖音支付";
+            default -> "跟随原App";
+        };
+    }
+
     private static void selectPayment(Activity a, List<?> channels) throws Exception {
         if (channels == null) return;
         int wanted = PreferenceRules.paymentMethod(Cfg.qiekjPay);
         if (wanted < 0) {
-            RuntimeEvents.note(a, "selection", "支付方式遵循原App，不做预选");
+            RuntimeEvents.note(a, DirectStatus.KIND_PREVIEW_READY, "已到订单预览，支付方式跟随原App，等待手动确认付款");
             return;
         }
         Object selected = null;
@@ -214,21 +224,18 @@ final class OrderDefaults {
                 break;
             }
         }
+        String payment = paymentLabel(Cfg.qiekjPay);
         if (selected == null) {
             ModuleLog.w(TAG, "defaults: requested payment unavailable: " + Cfg.qiekjPay + "; original choices retained");
-            RuntimeEvents.note(a, "selection", "所选支付方式当前不可用，保留原App选项");
+            RuntimeEvents.note(a, DirectStatus.KIND_PAYMENT_UNAVAILABLE,
+                    "已到订单预览，但所选" + payment + "当前不可用，已保留原App选项；请手动选择支付方式后付款");
             return;
         }
         for (Object item : channels) AppReflect.call(item, "setChecked", item == selected);
         ModuleLog.i(TAG, "defaults: payment=" + Cfg.qiekjPay + " method=" + wanted + " selected in native channel model; no payment action");
-        String payment = switch (Cfg.qiekjPay) {
-            case "unionpay" -> "银联支付";
-            case "alipay" -> "支付宝";
-            case "wechat" -> "微信支付";
-            case "douyin" -> "抖音支付";
-            default -> "支付跟随App";
-        };
-        RuntimeEvents.note(a, "selection", "已应用订单偏好：" + payment + "；优惠券" + (Cfg.qiekjCoupon ? "允许自动选择" : "手动选择") + "，积分" + (Cfg.qiekjPoints ? "允许自动选择" : "手动选择"));
+        RuntimeEvents.note(a, DirectStatus.KIND_PREVIEW_READY,
+                "已到订单预览，已预选" + payment + "（优惠券" + (Cfg.qiekjCoupon ? "自动" : "手动")
+                        + "，积分" + (Cfg.qiekjPoints ? "自动" : "手动") + "），等待手动确认付款");
     }
 
     private static String filterPromotionJson(String raw) {

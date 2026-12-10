@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.campus.adblock.Cfg
 import com.campus.adblock.JumpPolicy
+import com.campus.adblock.PreferenceRules
 import com.campus.adblock.RuntimeEvents
 import com.campus.adblock.SettingsActivity
 import com.campus.adblock.ProfileShortcuts
@@ -130,7 +131,7 @@ class ModuleTools(private val activity: SettingsActivity, private val onChanged:
             devices.forEach { item -> key(item.id) {
                 var rowHeight by remember { mutableFloatStateOf(240f) }
                 val selected = if (currentId.isEmpty()) item.qr == current else currentId == item.id
-                BasicComponent(title = item.name, summary = listOfNotNull(item.group.takeIf { it.isNotBlank() }, LocalData.iconLabel(item.icon), LocalData.modeLabel(item.options.mode), if (selected) "当前默认" else "点按设为默认").joinToString(" · "),
+                BasicComponent(title = item.name, summary = listOfNotNull(item.group.takeIf { it.isNotBlank() }, LocalData.iconLabel(item.icon), if (selected) "当前默认" else "点按设为默认").joinToString(" · "),
                     startAction = { ProfileSymbol(item.icon) },
                     modifier = Modifier.testTag("device_" + item.id).then(if (selected) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier).onSizeChanged { rowHeight = it.height.toFloat().coerceAtLeast(1f) },
                     endActions = { Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -150,7 +151,7 @@ class ModuleTools(private val activity: SettingsActivity, private val onChanged:
                             }
                         }, contentAlignment = androidx.compose.ui.Alignment.Center) { Text("⋮⋮", color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
                     } },
-                    onClick = { LocalData.select(activity, item); changed(); toast("已设为默认设备；普通打开遵循全局启动习惯") })
+                    onClick = { LocalData.select(activity, item); changed(); toast("已设为默认设备；自动跳转遵循使用习惯总开关") })
             } }
             undo?.let { deleted ->
                 BasicComponent(title = "已删除 ${deleted.first.name}", endActions = { ToolAction("撤销", Modifier.widthIn(min = 48.dp)) { LocalData.restoreDevice(activity, deleted.first, deleted.second); undo = null; changed() } })
@@ -275,11 +276,12 @@ class ModuleTools(private val activity: SettingsActivity, private val onChanged:
     private fun diagnostic(): String = buildString {
         val version = runCatching { activity.packageManager.getPackageInfo(activity.packageName, 0).versionName }.getOrDefault("")
         append("校园设备去广告 $version\nAndroid ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}\n机型 ${Build.MODEL}\n")
-        for ((pkg, verified) in listOf(StatusController.Q to "1.146.0", StatusController.Z to "6.5.29")) {
+        for (pkg in listOf(StatusController.Q, StatusController.Z)) {
             val installed = runCatching { activity.packageManager.getPackageInfo(pkg, 0).versionName }.getOrDefault("未安装")
-            append("\n${if (pkg == StatusController.Q) "胖乖生活" else "智趣校园"}：$installed\n适配：${if (installed == verified) "当前版本已验证" else "当前版本尚未验证"}\n")
+            append("\n${if (pkg == StatusController.Q) "胖乖生活" else "智趣校园"}：$installed\n适配：${PreferenceRules.compatibilitySummary(pkg, installed)}\n")
         }
-        append("\n全局使用方式：${LocalData.modeLabel(AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0)))}\n")
+        val effective = PreferenceRules.effectiveMode(AutomationStore.mode(activity.getSharedPreferences(Cfg.GROUP, 0)))
+        append("\n自动跳转：${if (effective == "ads") "关闭（仅去广告）" else "开启（直达订单预览）"}\n")
         append("\n当前全局预选：${Cfg.uiString(activity, "q.machine", "right2")} / ${Cfg.uiString(activity, "q.tier", "shortest")} / ${Cfg.uiString(activity, "q.pay", "unionpay")}\n")
         append("允许自动优惠券=${Cfg.uiBoolean(activity, "q.coupon", false)}，积分=${Cfg.uiBoolean(activity, "q.points", false)}\n")
         append("广告跳转=${Cfg.uiBoolean(activity, "g.jump", true)} / ${Cfg.uiString(activity, "g.jump.mode", "standard")}\n\n最近运行记录（仅本地保留30条）\n")

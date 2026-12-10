@@ -62,8 +62,8 @@ public class CampusAdBlockModule extends XposedModule {
     /** 每个目标进程只报一次心跳，避免每次 resume 都跨进程调用。 */
     private static final java.util.concurrent.atomic.AtomicBoolean sBeat =
             new java.util.concurrent.atomic.AtomicBoolean();
-    /** 公开版版本号，只用于启动日志（`module.prop` 里还有一份，发版时一起改）。 */
-    static final String BUILD_NAME = "1.3.0";
+    /** 公开版版本号，只用于启动日志，随 Gradle 构建版本同步。 */
+    static final String BUILD_NAME = BuildConfig.VERSION_NAME;
     static final String TARGET_PACKAGE = "com.qiekj.user";
     /** 智趣校园，第二套规则（见 {@link ZqxyHooks}）。 */
     static final String TARGET_ZQXY = "com.klcxkj.zqxy";
@@ -2143,28 +2143,44 @@ public class CampusAdBlockModule extends XposedModule {
     /** 首页第一次进前台：把记住的二维码自动送进扫一扫（每个进程只做一次）。 */
     private void maybeAutoScan(Activity a) {
         try {
-            if (isHomeAct(a)) refreshHomeSession(a);
-            if (!Cfg.qiekjScan || !isHomeAct(a) || !sAutoScanOpened.compareAndSet(false, true)) {
+            if (!isHomeAct(a)) {
+                return;
+            }
+            refreshHomeSession(a);
+            if (!sAutoScanOpened.compareAndSet(false, true)) {
+                return;
+            }
+            if (!Cfg.qiekjScan) {
+                RuntimeEvents.note(a, DirectStatus.KIND_AUTO_DISABLED,
+                        "自动跳转已关闭，本次仅去广告；如需直达可在「功能 → 使用习惯」开启");
                 return;
             }
             final Context ctx = a.getApplicationContext();
             String targetVersion = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
             if (!PreferenceRules.verifiedQiekj(targetVersion)) {
-                RuntimeEvents.note(a, "compatibility", "当前App版本尚未验证，自动直达已暂停；去广告规则仍按匹配结果执行");
+                String versionLabel = (targetVersion == null || targetVersion.isEmpty()) ? "未知" : "v" + targetVersion;
+                RuntimeEvents.note(a, DirectStatus.KIND_UNVERIFIED_VERSION,
+                        "胖乖 " + versionLabel + " 尚未验证（已验证："
+                                + PreferenceRules.verifiedVersionsText(PreferenceRules.PKG_QIEKJ)
+                                + "），自动直达已暂停，广告拦截仍按匹配执行；请手动扫码");
                 return;
             }
             // 设置界面里手填的码优先，其次才是以前扫过的那个（Cfg.resolveQr 里已合并）
             final String qr = Cfg.resolveQr(ctx);
             if (qr == null || qr.isEmpty()) {
                 moduleLog(Log.INFO, TAG, "auto scan: 还没记住二维码，手动扫一次就会记住");
+                RuntimeEvents.note(a, DirectStatus.KIND_QR_MISSING,
+                        "未保存设备码，已停在首页；请在「功能 → 设备码与常用设备」导入二维码，或在胖乖中手动扫码一次");
                 return;
             }
             if (!QR_DEVICE.matcher(qr).find()) {
                 moduleLog(Log.WARN, TAG, "auto scan: 二维码不是设备码");
+                RuntimeEvents.note(a, DirectStatus.KIND_QR_INVALID,
+                        "已保存的二维码不是有效设备码，已停在首页；请到「功能 → 设备码与常用设备」重新导入或手动扫码");
                 return;
             }
             if (!RuntimeControl.canScan(ctx,qr)) {
-                RuntimeEvents.note(a,"auto_paused","该设备连续识别失败，已暂停自动直达；可在模块中恢复");
+                RuntimeEvents.note(a, DirectStatus.KIND_AUTO_PAUSED, "该设备连续识别失败，已暂停自动直达；可在模块中恢复");
                 android.widget.Toast.makeText(a,"自动直达已暂停，请在模块中恢复",android.widget.Toast.LENGTH_LONG).show();return;
             }
             final Matcher mt = QR_DEVICE.matcher(qr);
@@ -2183,15 +2199,25 @@ public class CampusAdBlockModule extends XposedModule {
     /**
      * v3.7：不打开扫一扫页，直接 new 一个 ScanCodeVm 调 scanV2，观察它的 LiveData，
      * 拿到设备 id 后调 LockingAct.actionStart 进设备页。这样冷启动全程不出现相机取景框。
-     * 任何一步不对（拿不到 VM / 超时 / 服务端没给 id / 该码要跳支付宝）都退回旧的扫码页路径。
+     * 任何一步不对（拿不到 VM / 超时 / 服务端没给 id / 该码要跳支付宝）都停留当前页并记录具体原因。
      */
     private void autoScanDirect(final Activity home, final String key, final String value) {
         sDirectInFlight = true;
         final Object[] live = new Object[1];
         final Object[] proxy = new Object[1];
         final AtomicBoolean done = new AtomicBoolean(false);
+        final Handler main = new Handler(Looper.getMainLooper());
+        final Runnable timeout = () -> {
+            if (done.compareAndSet(false, true)) {
+                call(live[0], "removeObserver", proxy[0]);
+                moduleLog(Log.WARN, TAG, "auto scan: 直连超时，停留当前页");
+                stopAutoScan(home, DirectStatus.KIND_SCAN_TIMEOUT,
+                        "设备识别超时（8秒未响应），已停在首页；请检查网络后重试，或手动扫码",
+                        "设备识别超时，请检查网络或手动扫码");
+            }
+        };
         try {
-            RuntimeEvents.note(home, "scan_started", "正在识别默认设备码");
+            RuntimeEvents.note(home, DirectStatus.KIND_SCAN_STARTED, "已读取设备码，正在识别设备");
             final ClassLoader cl = home.getClassLoader();
             final Object vm = Class.forName(CLS_SCAN_VM, true, cl).getConstructor().newInstance();
             live[0] = call(vm, "getScanV2Bean");
@@ -2201,7 +2227,7 @@ public class CampusAdBlockModule extends XposedModule {
             final Class<?> observerCls = Class.forName("androidx.lifecycle.Observer", true, cl);
             proxy[0] = Proxy.newProxyInstance(cl, new Class<?>[]{observerCls}, (p0, m0, args0) -> {
                 if ("onChanged".equals(m0.getName()) && args0 != null && args0.length == 1) {
-                    onScanBean(home, args0[0], done, live, proxy);
+                    onScanBean(home, args0[0], done, live, proxy, main, timeout);
                 }
                 if (m0.getName().equals("hashCode")) return System.identityHashCode(p0);
                 if (m0.getName().equals("equals")) return p0 == args0[0];
@@ -2211,27 +2237,26 @@ public class CampusAdBlockModule extends XposedModule {
             call(live[0], "observeForever", proxy[0]);
             call(vm, "scanV2", key, value);
             moduleLog(Log.INFO, TAG, "auto scan: 直连 scanV2 " + key + "=[已隐藏]（不开相机）");
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (done.compareAndSet(false, true)) {
-                    call(live[0], "removeObserver", proxy[0]);
-                    moduleLog(Log.WARN, TAG, "auto scan: 直连超时，停留当前页");
-                    stopAutoScan(home);
-                }
-            }, 8000L);
+            main.postDelayed(timeout, 8000L);
         } catch (Throwable t) {
+            main.removeCallbacks(timeout);
             if (done.compareAndSet(false, true)) {
                 call(live[0], "removeObserver", proxy[0]);
                 moduleLog(Log.WARN, TAG, "auto scan: 直连失败 -> " + t);
-                stopAutoScan(home);
+                stopAutoScan(home, DirectStatus.KIND_SCAN_FAILED,
+                        "设备识别未能启动，已停在首页；请手动扫码，必要时在模块中复制诊断反馈",
+                        "自动识别失败，请手动扫码");
             }
         }
     }
 
-    /** scanV2 的回包：拿设备 id 直接进设备页；异常情形交回扫码页。 */
-    private void onScanBean(Activity home, Object bean, AtomicBoolean done, Object[] live, Object[] proxy) {
+    /** scanV2 的回包：拿设备 id 直接进设备页；异常情形停留当前页并记录真实原因（不误报超时）。 */
+    private void onScanBean(Activity home, Object bean, AtomicBoolean done, Object[] live, Object[] proxy,
+                            Handler main, Runnable timeout) {
         if (bean == null || !done.compareAndSet(false, true)) {
             return;
         }
+        main.removeCallbacks(timeout);
         call(live[0], "removeObserver", proxy[0]);
         sDirectInFlight = false;
         String id = null;
@@ -2241,12 +2266,16 @@ public class CampusAdBlockModule extends XposedModule {
         }
         if (id == null || id.isEmpty()) {
             moduleLog(Log.WARN, TAG, "auto scan: 服务端没给设备 id，停留当前页");
-            stopAutoScan(home);
+            stopAutoScan(home, DirectStatus.KIND_SCAN_FAILED,
+                    "设备识别失败（服务端未返回设备信息），已停在首页；请核对设备码或手动扫码",
+                    "设备识别失败，请核对设备码或手动扫码");
             return;
         }
         if (Boolean.TRUE.equals(call(bean, "getJumpToAlipayFlag2"))) {
             moduleLog(Log.WARN, TAG, "auto scan: 这个码要跳支付宝，需手动处理，停留当前页");
-            stopAutoScan(home);
+            stopAutoScan(home, DirectStatus.KIND_SCAN_MANUAL,
+                    "已识别到该设备码需跳转支付宝，未自动继续；请在胖乖中手动扫码",
+                    "该设备码需手动扫码处理");
             return;
         }
         try {
@@ -2256,11 +2285,13 @@ public class CampusAdBlockModule extends XposedModule {
             sAutoAdvance.set(Cfg.qiekjAdvance);
             sAdvanceTries.set(0);
             RuntimeControl.scanResult(home,true);
-            RuntimeEvents.note(home, "scan_success", "已直接进入设备页，未打开相机");
+            RuntimeEvents.note(home, DirectStatus.KIND_SCAN_SUCCESS, "已识别设备并进入设备页（未打开相机）");
             moduleLog(Log.INFO, TAG, "auto scan: 直达设备页（没经过扫码页、没开相机）");
         } catch (Throwable t) {
             moduleLog(Log.WARN, TAG, "auto scan: 进设备页失败 -> " + t);
-            stopAutoScan(home);
+            stopAutoScan(home, DirectStatus.KIND_SCAN_FAILED,
+                    "已识别设备但无法进入设备页，已停在首页；请手动扫码并反馈诊断",
+                    "无法自动进入设备页，请手动扫码");
         }
     }
 
@@ -2301,13 +2332,13 @@ public class CampusAdBlockModule extends XposedModule {
     }
 
     /** Automatic failures stay on the current page; only a deliberate manual scan opens a camera. */
-    private void stopAutoScan(Activity home) {
+    private void stopAutoScan(Activity home, String kind, String detail, String toastText) {
         sDirectInFlight = false;
         sAutoAdvance.set(false); sAdvanceTries.set(0);
         if (home != null) RuntimeControl.scanResult(home,false);
-        RuntimeEvents.note(home, "scan_failed", "自动识别未完成，已停留当前页；请检查网络和设备码，或手动扫码");
+        RuntimeEvents.note(home, kind, detail);
         if (home != null && !home.isFinishing() && !home.isDestroyed())
-            android.widget.Toast.makeText(home, "自动识别未完成，请检查网络或设备码", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(home, toastText, android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** 沿类继承链找方法并调用，不依赖编译期类型（目标类是 App 私有的）。 */
@@ -2452,6 +2483,10 @@ public class CampusAdBlockModule extends XposedModule {
         if (sAdvanceTries.incrementAndGet() >= 8) {
             sAutoAdvance.set(false);
             moduleLog(Log.WARN, TAG, "auto advance: 设备页没等到就绪，留给用户手动点");
+            if (DeviceDefaults.blockedReason(a) == null) {
+                RuntimeEvents.note(a, DirectStatus.KIND_ADVANCE_FAILED,
+                        "已进入设备页，但未能自动推进到订单预览；请核对机号与档位后手动点击下一步");
+            }
             return;
         }
         advanceDevicePage(a);
@@ -2464,7 +2499,7 @@ public class CampusAdBlockModule extends XposedModule {
             }
             if (sAutoAdvance.getAndSet(false) || (sPreviewUntil>android.os.SystemClock.elapsedRealtime())) {
                 sPreviewUntil=0;
-                RuntimeEvents.note(a, "preview_ready", "已到订单预览，等待手动付款");
+                RuntimeEvents.note(a, DirectStatus.KIND_PREVIEW_READY, "已到订单预览，等待手动确认付款");
                 moduleLog(Log.INFO, TAG, "auto advance: 已到订单预览页，后面只等你点「去支付」");
             }
         } catch (Throwable ignore) {

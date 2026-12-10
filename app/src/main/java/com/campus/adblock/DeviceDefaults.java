@@ -23,7 +23,18 @@ final class DeviceDefaults {
         boolean busy;
         boolean userChanged;
         boolean unavailable;
+        String blockedReason;
         double preferredDuration = Double.NaN;
+    }
+
+    static String blockedReason(Activity activity) {
+        return activity == null ? null : state(activity).blockedReason;
+    }
+
+    private static void reportBlocked(Activity activity, State s, String detail) {
+        if (s.blockedReason != null) return;
+        s.blockedReason = detail;
+        RuntimeEvents.note(activity, DirectStatus.KIND_DEVICE_BLOCKED, detail);
     }
 
     static void install(CampusAdBlockModule module, ClassLoader loader) throws Exception {
@@ -201,6 +212,7 @@ final class DeviceDefaults {
         if (!two) {
             s.unavailable = true;
             ModuleLog.w(TAG, "defaults: only one machine on this shop; nothing auto-selected");
+            reportBlocked(activity, s, "已进入设备页，但当前设备没有 2 号机，已停在设备页；请手动选机或在「胖乖生活 → 默认机器」改为自动/左 1");
             Toast.makeText(activity, "这台设备没有 2 号机，请手动选择", Toast.LENGTH_LONG).show();
             return false;
         }
@@ -216,6 +228,7 @@ final class DeviceDefaults {
             if (quiet) return false;
             s.unavailable = true;
             ModuleLog.w(TAG, "defaults: binding has no " + field + "; machine " + label + " unsupported here");
+            reportBlocked(activity, s, "已进入设备页，但当前页面未匹配到 " + label + " 号机按钮，已停在设备页；请手动选择");
             Toast.makeText(activity, "这个版本没有可点的 " + label + " 号机按钮，请手动选择",
                     Toast.LENGTH_LONG).show();
             return false;
@@ -224,12 +237,14 @@ final class DeviceDefaults {
             if (quiet) return false;
             s.unavailable = true;
             ModuleLog.w(TAG, "defaults: machine " + label + " not present; nothing auto-selected");
+            reportBlocked(activity, s, "已进入设备页，但未找到 " + label + " 号机，已停在设备页；请手动选择");
             Toast.makeText(activity, "没有找到 " + label + " 号机，请手动选择", Toast.LENGTH_LONG).show();
             return false;
         }
         if (!button.isEnabled() || button.getVisibility() != View.VISIBLE) {
             if (quiet) return false;
             s.unavailable = true;
+            reportBlocked(activity, s, "已进入设备页，但所选 " + label + " 号机当前不可用，已停在设备页；请手动确认设备");
             Toast.makeText(activity, label + "号机当前不可用，请手动确认设备", Toast.LENGTH_LONG).show();
             ModuleLog.w(TAG, "defaults: machine " + label + " unavailable; no automatic substitution");
             return false;
